@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CoC6版 探索者自動作成＆ココフォリア駒出力</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>CoC6版 探索者自動作成＆ココフォリア駒出力</h1>
+    <div class="toolbar">
+      <select id="jobSelect"></select>
+      <select id="genderSelect">
+        <option value="random">性別: ランダム</option>
+        <option value="female">女性</option>
+        <option value="male">男性</option>
+        <option value="neutral">中性</option>
+      </select>
+      <select id="styleSelect">
+        <option value="balanced">配分: バランス</option>
+        <option value="investigate">探索特化</option>
+        <option value="combat">戦闘特化</option>
+        <option value="social">交渉特化</option>
+      </select>
+      <label class="muted">技能上限
+        <input id="capInput" type="number" min="40" max="99" value="80" style="width:62px;" />
+      </label>
+      <button id="generateBtn" class="primary">全自動生成</button>
+    </div>
+    <div class="toolbar">
+      <button id="saveBtn">保存</button>
+      <button id="loadBtn">読込</button>
+      <button id="exportBtn">JSON書出</button>
+      <button id="importBtn">JSON取込</button>
+      <input id="importFile" type="file" accept="application/json" hidden />
+    </div>
+  </header>
+
+  <main class="layout">
+    <section>
+      <div class="card">
+        <div class="card-header"><h2>プロフィール</h2></div>
+        <div class="grid-2">
+          <div class="field"><label>氏名</label><input id="nameInput" type="text" /></div>
+          <div class="field"><label>ふりがな</label><input id="kanaInput" type="text" /></div>
+          <div class="field"><label>性別</label><input id="genderInput" type="text" /></div>
+          <div class="field"><label>年齢</label><input id="ageInput" type="number" min="15" max="100" /></div>
+          <div class="field"><label>髪色</label><input id="hairColorInput" type="text" /></div>
+          <div class="field"><label>目の色</label><input id="eyeColorInput" type="text" /></div>
+        </div>
+        <div class="field">
+          <label>パーソナリティ・メモ</label>
+          <textarea id="memoInput" rows="5"></textarea>
+        </div>
+        <div class="field">
+          <label>所持品（カンマ/改行区切り）</label>
+          <textarea id="itemsInput" rows="3"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>能力値（CoC6版）</h2>
+          <button id="rerollAllBtn" style="font-size:0.76rem;padding:3px 8px;">全振り直し</button>
+        </div>
+        <div id="statsGrid" class="stats-grid"></div>
+        <div id="subStats" class="sub-stats"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <div class="card-header">
+          <h2>技能割り振り</h2>
+          <span class="muted">クトゥルフ神話は初期値0固定・自動配分除外</span>
+        </div>
+        <div id="pointsSummary" class="points-summary"></div>
+        <div class="rec-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>推奨技能（手入力分のみ反映・ランダム振り除外）</strong>
+            <label class="muted">最低保証値
+              <input id="recMinInput" type="number" min="0" max="99" value="30" style="width:58px;" />
+            </label>
+          </div>
+          <div id="recSkillsList" class="rec-list"></div>
+          <div class="field" style="margin-top:6px;">
+            <label>推奨技能の手入力（カンマ区切り・空欄なら推奨技能なし）</label>
+            <input id="recSkillsInput" type="text" placeholder="例: 目星, 聞き耳, 図書館" />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>技能名</th>
+                <th>区分</th>
+                <th>初期値</th>
+                <th>職業P</th>
+                <th>興味P</th>
+                <th>合計</th>
+              </tr>
+            </thead>
+            <tbody id="skillBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>ココフォリア駒 JSON 出力</h2>
+          <div style="display:flex;gap:6px;">
+            <button id="copyJsonBtn" class="success">駒JSONをコピー</button>
+            <button id="copyCmdBtn">チャパレのみコピー</button>
+          </div>
+        </div>
+        <pre id="jsonPreview"></pre>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast">コピーしました</div>
+
+  <script>
+    const STAT_KEYS = ["STR", "CON", "POW", "DEX", "APP", "SIZ", "INT", "EDU"];
+    let master = { names: null, jobs: [], skills: [], personality: null };
+    let state = {
+      jobId: "",
+      name: "",
+      kana: "",
+      gender: "女性",
+      age: 25,
+      memo: "",
+      items: [],
+      stats: { STR: 10, CON: 10, POW: 10, DEX: 10, APP: 10, SIZ: 10, INT: 10, EDU: 12 },
+      jobAlloc: {},
+      intAlloc: {},
+      mythos: 0,
+      recommendedSkills: [],
+      hairColor: "",
+      eyeColor: ""
+    };
+
+    const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+    const rollDice = (n, s, add = 0) => {
+      let sum = add;
+      for (let i = 0; i < n; i++) sum += randInt(1, s);
+      return sum;
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    function evalFormula(formula, stats) {
+      const expr = formula.replace(/\b(STR|CON|POW|DEX|APP|SIZ|INT|EDU)\b/g, k => stats[k] ?? 0);
+      return Math.max(0, Math.floor(Function(`"use strict"; return (${expr});`)()));
+    }
+
+    function calcDB(str, siz) {
+      const sum = str + siz;
+      if (sum <= 12) return "-1d6";
+      if (sum <= 16) return "-1d4";
+      if (sum <= 24) return "+0";
+      if (sum <= 32) return "+1d4";
+      if (sum <= 40) return "+1d6";
+      return "+2d6";
+    }
+
+    function getSkillBase(skill, stats) {
+      if (skill.locked) return 0;
+      if (typeof skill.base === "number") return skill.base;
+      if (skill.base === "DEX*2") return stats.DEX * 2;
+      if (skill.base === "EDU*5") return stats.EDU * 5;
+      return 0;
+    }
+
+    function generateAll() {
+      const jobVal = document.getElementById("jobSelect").value;
+      const genderFilter = document.getElementById("genderSelect").value;
+      const style = document.getElementById("styleSelect").value;
+      const cap = Math.max(30, Math.min(99, Number(document.getElementById("capInput").value) || 80));
+
+      const job = jobVal === "random" ? pick(master.jobs) : (master.jobs.find(j => j.id === jobVal) || master.jobs[0]);
+      const genderKey = genderFilter === "random" ? pick(["female", "male", "neutral"]) : genderFilter;
+      const genderLabel = genderKey === "female" ? "女性" : genderKey === "male" ? "男性" : "中性";
+
+      const fam = pick(master.names.family);
+      const first = pick(master.names.first[genderKey]);
+
+      const stats = {
+        STR: rollDice(3, 6),
+        CON: rollDice(3, 6),
+        POW: rollDice(3, 6),
+        DEX: rollDice(3, 6),
+        APP: rollDice(3, 6),
+        SIZ: rollDice(3, 6),
+        INT: rollDice(3, 6),
+        EDU: rollDice(3, 6, 3)
+      };
+
+      const age = Math.max(stats.EDU + 6, randInt(stats.EDU + 6, Math.min(60, stats.EDU + 18)));
+      const jobPoints = evalFormula(job.jobFormula, stats);
+      const intPoints = stats.INT * 10;
+
+      const jobAlloc = {};
+      const intAlloc = {};
+      master.skills.forEach(s => { jobAlloc[s.name] = 0; intAlloc[s.name] = 0; });
+
+      let remJob = jobPoints;
+      let remInt = intPoints;
+      const jobSkillSet = new Set(job.skills);
+      const recMin = Math.max(0, Math.min(99, Number(document.getElementById("recMinInput")?.value) || 30));
+
+      // 手入力された推奨技能のみを取得（職業マスタの初期推奨は自動適用しない）
+      const manualRecRaw = document.getElementById("recSkillsInput")?.value || "";
+      const recSkills = manualRecRaw
+        .split(/[,\n]/)
+        .map(s => s.trim())
+        .filter(n => n && n !== "クトゥルフ神話");
+      const recSkillSet = new Set(recSkills);
+
+      // 1) 手入力の推奨技能だけを最低保証値まで確保（職業Pは職業技能のみ厳守）
+      for (const name of recSkills) {
+        const s = master.skills.find(x => x.name === name);
+        if (!s || s.locked) continue;
+        const isJobSkill = jobSkillSet.has(name);
+        const target = Math.min(cap, recMin);
+        const base = getSkillBase(s, stats);
+        let current = base + jobAlloc[name] + intAlloc[name];
+
+        while (current < target) {
+          const step = Math.min(5, target - current);
+          if (isJobSkill && remJob >= step) {
+            jobAlloc[name] += step;
+            remJob -= step;
+          } else if (remInt >= step) {
+            intAlloc[name] += step;
+            remInt -= step;
+          } else {
+            break;
+          }
+          current = base + jobAlloc[name] + intAlloc[name];
+        }
+      }
+
+      // 2) 残りの職業Pは「職業技能 かつ 推奨技能以外」のみへランダム配分
+      const jobPool = job.skills.filter(n => n !== "クトゥルフ神話" && !recSkillSet.has(n));
+      let guard = 0;
+      while (remJob > 0 && jobPool.length > 0 && guard++ < 5000) {
+        const name = pick(jobPool);
+        const s = master.skills.find(x => x.name === name);
+        if (!s || s.locked) continue;
+        const cur = getSkillBase(s, stats) + jobAlloc[name] + intAlloc[name];
+        if (cur >= cap) continue;
+        const step = Math.min(5, remJob, cap - cur);
+        jobAlloc[name] += step;
+        remJob -= step;
+      }
+
+      // 3) 残りの興味Pは「神話 かつ 推奨技能以外」のみへ傾向に応じてランダム配分
+      const eligible = master.skills.filter(s => !s.locked && !recSkillSet.has(s.name));
+      const preferred = eligible.filter(s => {
+        if (style === "investigate") return s.cat === "investigate";
+        if (style === "combat") return s.cat === "combat";
+        if (style === "social") return s.cat === "social";
+        return true;
+      });
+      guard = 0;
+      while (remInt > 0 && eligible.length > 0 && guard++ < 5000) {
+        const pool = (preferred.length > 0 && Math.random() < 0.65) ? preferred : eligible;
+        const s = pick(pool);
+        const cur = getSkillBase(s, stats) + jobAlloc[s.name] + intAlloc[s.name];
+        if (cur >= cap) continue;
+        const step = Math.min(5, remInt, cap - cur);
+        intAlloc[s.name] += step;
+        remInt -= step;
+      }
+
+      const hairColors = master.personality.hairColors || ["黒"];
+      const eyeColors = master.personality.eyeColors || hairColors;
+      const hairColor = pick(hairColors);
+
+      // 基本は髪色と同色（80%）、別色は低確率（20%・さらにオッドアイはそのうち15%）
+      const sameColorRate = 0.8;
+      let eyeColor = hairColor;
+      if (Math.random() >= sameColorRate) {
+        const diffPool = eyeColors.filter(c => c !== hairColor && c !== "オッドアイ");
+        const rarePool = eyeColors.filter(c => c === "オッドアイ");
+        if (rarePool.length > 0 && Math.random() < 0.15) {
+          eyeColor = pick(rarePool);
+        } else if (diffPool.length > 0) {
+          eyeColor = pick(diffPool);
+        }
+      }
+
+      const memo = [
+        `職業：${job.name}`,
+        `容姿：髪は${hairColor}、目は${eyeColor}`,
+        `性格：${pick(master.personality.traits)}`,
+        `経歴：${pick(job.memos)}`,
+        `癖：${pick(master.personality.quirks)}`
+      ].join("\n");
+
+      state = {
+        jobId: job.id,
+        name: `${fam.kanji}${first.kanji}`,
+        kana: `${fam.kana}${first.kana}`,
+        gender: genderLabel,
+        age,
+        memo,
+        items: [...job.items],
+        stats,
+        jobAlloc,
+        intAlloc,
+        mythos: 0,
+        recommendedSkills: [...recSkills],
+        hairColor,
+        eyeColor
+      };
+      renderAll();
+    }
+
+    function buildCocoCharacter() {
+      const { stats, jobAlloc, intAlloc } = state;
+      const hpMax = Math.ceil((stats.CON + stats.SIZ) / 2);
+      const mpMax = stats.POW;
+      const sanMax = stats.POW * 5; // 初期作成準拠: HP/MP/SAN ともに最大値＝初期値
+      const db = calcDB(stats.STR, stats.SIZ);
+
+      const lines = [
+        "1d100<={SAN} 【正気度ロール】",
+        `CCB<=${stats.INT * 5} 【アイデア】`,
+        `CCB<=${stats.POW * 5} 【幸運】`,
+        `CCB<=${stats.EDU * 5} 【知識】`
+      ];
+
+      for (const s of master.skills) {
+        const val = s.locked ? 0 : getSkillBase(s, stats) + (jobAlloc[s.name] || 0) + (intAlloc[s.name] || 0);
+        lines.push(`CCB<=${val} 【${s.name}】`);
+      }
+
+      lines.push(
+        `1d3${db} 【ダメージ判定】`,
+        `1d4${db} 【ダメージ判定】`,
+        `1d6${db} 【ダメージ判定】`
+      );
+
+      for (const k of STAT_KEYS) {
+        lines.push(`CCB<={${k}}*5 【${k} × 5】`);
+      }
+
+      return {
+        kind: "character",
+        data: {
+          name: `${state.name} (${state.kana})`,
+          initiative: stats.DEX,
+          externalUrl: "",
+          iconUrl: "",
+          commands: lines.join("\n") + "\n",
+          status: [
+            { label: "HP", value: hpMax, max: hpMax },
+            { label: "MP", value: mpMax, max: mpMax },
+            { label: "SAN", value: sanMax, max: sanMax }
+          ],
+          params: STAT_KEYS.map(label => ({ label, value: String(stats[label]) }))
+        }
+      };
+    }
+
+    function renderAll() {
+      const job = master.jobs.find(j => j.id === state.jobId) || master.jobs[0];
+      document.getElementById("jobSelect").value = job.id;
+      document.getElementById("nameInput").value = state.name;
+      document.getElementById("kanaInput").value = state.kana;
+      document.getElementById("genderInput").value = state.gender;
+      document.getElementById("ageInput").value = state.age;
+      document.getElementById("hairColorInput").value = state.hairColor || "";
+      document.getElementById("eyeColorInput").value = state.eyeColor || "";
+      document.getElementById("memoInput").value = state.memo;
+      document.getElementById("itemsInput").value = state.items.join(", ");
+
+      const statsGrid = document.getElementById("statsGrid");
+      statsGrid.innerHTML = STAT_KEYS.map(k => `
+        <div class="stat-card">
+          <div class="name">${k}</div>
+          <input type="number" min="1" max="30" value="${state.stats[k]}" data-stat="${k}" />
+          <button class="reroll" data-roll="${k}">振直</button>
+        </div>
+      `).join("");
+
+      const hpMax = Math.ceil((state.stats.CON + state.stats.SIZ) / 2);
+      const mpMax = state.stats.POW;
+      const sanMax = state.stats.POW * 5;
+      const db = calcDB(state.stats.STR, state.stats.SIZ);
+
+      document.getElementById("subStats").innerHTML = `
+        <div class="sub-item"><span>HP</span><strong>${hpMax}</strong></div>
+        <div class="sub-item"><span>MP</span><strong>${mpMax}</strong></div>
+        <div class="sub-item"><span>SAN</span><strong>${sanMax}</strong></div>
+        <div class="sub-item"><span>アイデア</span><strong>${state.stats.INT * 5}</strong></div>
+        <div class="sub-item"><span>幸運</span><strong>${state.stats.POW * 5}</strong></div>
+        <div class="sub-item"><span>DB</span><strong>${db}</strong></div>
+      `;
+
+      const jobMax = evalFormula(job.jobFormula, state.stats);
+      const intMax = state.stats.INT * 10;
+      const usedJob = Object.values(state.jobAlloc).reduce((a, b) => a + b, 0);
+      const usedInt = Object.values(state.intAlloc).reduce((a, b) => a + b, 0);
+      const remJob = jobMax - usedJob;
+      const remInt = intMax - usedInt;
+
+      document.getElementById("pointsSummary").innerHTML = `
+        <span>職業: <strong>${job.name}</strong> (${job.jobFormula})</span>
+        <span>職業P残: <span class="${remJob < 0 ? "over" : "ok"}">${remJob}</span> / ${jobMax}</span>
+        <span>興味P残: <span class="${remInt < 0 ? "over" : "ok"}">${remInt}</span> / ${intMax}</span>
+      `;
+
+      document.getElementById("skillBody").innerHTML = master.skills.map(s => {
+        const base = getSkillBase(s, state.stats);
+        const jVal = s.locked ? 0 : (state.jobAlloc[s.name] || 0);
+        const iVal = s.locked ? 0 : (state.intAlloc[s.name] || 0);
+        const total = s.locked ? 0 : base + jVal + iVal;
+        const isJob = job.skills.includes(s.name);
+        const recList = state.recommendedSkills || [];
+        const isRec = !s.locked && recList.includes(s.name);
+        const badges = [
+          s.locked ? '<span class="badge locked">固定0</span>' : '',
+          isJob ? '<span class="badge">職業</span>' : '',
+          isRec ? '<span class="badge rec">推奨</span>' : ''
+        ].filter(Boolean).join(" ");
+        return `
+          <tr>
+            <td>${s.name}</td>
+            <td>${badges}</td>
+            <td>${base}</td>
+            <td><input type="number" min="0" max="99" value="${jVal}" ${s.locked ? "disabled" : ""} data-alloc="job" data-skill="${s.name}" /></td>
+            <td><input type="number" min="0" max="99" value="${iVal}" ${s.locked ? "disabled" : ""} data-alloc="int" data-skill="${s.name}" /></td>
+            <td><strong>${total}</strong></td>
+          </tr>
+        `;
+      }).join("");
+
+      const recList = state.recommendedSkills || [];
+      const recMin = Math.max(0, Math.min(99, Number(document.getElementById("recMinInput")?.value) || 30));
+      const recChipsEl = document.getElementById("recSkillsList");
+      const recInputEl = document.getElementById("recSkillsInput");
+      if (recChipsEl) {
+        recChipsEl.innerHTML = recList.length
+          ? recList.map(name => {
+              const s = master.skills.find(x => x.name === name);
+              const val = (!s || s.locked)
+                ? 0
+                : getSkillBase(s, state.stats) + (state.jobAlloc[name] || 0) + (state.intAlloc[name] || 0);
+              const okClass = val >= recMin ? "ok" : "over";
+              return `<span class="rec-chip">${name}: <span class="${okClass}">${val}</span></span>`;
+            }).join("")
+          : '<span class="muted">未設定</span>';
+      }
+      if (recInputEl && document.activeElement !== recInputEl) {
+        recInputEl.value = recList.join(", ");
+      }
+      document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter());
+    }
+
+    async function init() {
+      const [names, jobs, skills, personality] = await Promise.all([
+        fetch("./data/names.json").then(r => r.json()),
+        fetch("./data/jobs.json").then(r => r.json()),
+        fetch("./data/skills.json").then(r => r.json()),
+        fetch("./data/personality.json").then(r => r.json())
+      ]);
+      master = { names, jobs, skills, personality };
+
+      document.getElementById("jobSelect").innerHTML =
+        `<option value="random">職業: ランダム</option>` +
+        jobs.map(j => `<option value="${j.id}">${j.name}</option>`).join("");
+
+      document.getElementById("generateBtn").addEventListener("click", generateAll);
+      document.getElementById("rerollAllBtn").addEventListener("click", () => {
+        for (const k of STAT_KEYS) state.stats[k] = k === "EDU" ? rollDice(3, 6, 3) : rollDice(3, 6);
+        renderAll();
+      });
+
+      document.getElementById("statsGrid").addEventListener("input", e => {
+        const k = e.target.dataset.stat;
+        if (!k) return;
+        state.stats[k] = Math.max(1, Math.min(30, Number(e.target.value) || 1));
+        renderAll();
+      });
+      document.getElementById("statsGrid").addEventListener("click", e => {
+        const k = e.target.dataset.roll;
+        if (!k) return;
+        state.stats[k] = k === "EDU" ? rollDice(3, 6, 3) : rollDice(3, 6);
+        renderAll();
+      });
+
+      document.getElementById("skillBody").addEventListener("input", e => {
+        const skill = e.target.dataset.skill;
+        const type = e.target.dataset.alloc;
+        if (!skill || !type) return;
+        const val = Math.max(0, Math.min(99, Number(e.target.value) || 0));
+        if (skill === "クトゥルフ神話") { state.mythos = 0; return; }
+        if (type === "job") state.jobAlloc[skill] = val;
+        else state.intAlloc[skill] = val;
+        renderAll();
+      });
+
+      for (const [id, key] of [["nameInput", "name"], ["kanaInput", "kana"], ["genderInput", "gender"], ["memoInput", "memo"]]) {
+        document.getElementById(id).addEventListener("input", e => {
+          state[key] = e.target.value;
+          document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter());
+        });
+      }
+      document.getElementById("ageInput").addEventListener("input", e => { state.age = Number(e.target.value) || 20; });
+      document.getElementById("hairColorInput").addEventListener("input", e => { state.hairColor = e.target.value; });
+      document.getElementById("eyeColorInput").addEventListener("input", e => { state.eyeColor = e.target.value; });
+      document.getElementById("itemsInput").addEventListener("input", e => {
+        state.items = e.target.value.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+      });
+
+      document.getElementById("copyJsonBtn").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(JSON.stringify(buildCocoCharacter()));
+        showToast("ココフォリア駒JSONをコピーしました");
+      });
+      document.getElementById("copyCmdBtn").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(buildCocoCharacter().data.commands);
+        showToast("チャットパレットをコピーしました");
+      });
+
+      document.getElementById("saveBtn").addEventListener("click", () => {
+        localStorage.setItem("coc6_v2_state", JSON.stringify(state));
+        showToast("ブラウザに保存しました");
+      });
+      document.getElementById("loadBtn").addEventListener("click", () => {
+        const raw = localStorage.getItem("coc6_v2_state");
+        if (!raw) return showToast("保存データがありません");
+        state = JSON.parse(raw);
+        renderAll();
+        showToast("保存データを読み込みました");
+      });
+      document.getElementById("exportBtn").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${state.name || "character"}_coc6.json`;
+        a.click();
+      });
+      const importFile = document.getElementById("importFile");
+      document.getElementById("importBtn").addEventListener("click", () => importFile.click());
+      importFile.addEventListener("change", async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        state = JSON.parse(await file.text());
+        renderAll();
+        showToast("JSONを取り込みました");
+      });
+
+      generateAll();
+    }
+
+    init().catch(err => {
+      document.body.innerHTML = `<pre style="padding:20px;color:#fca5a5;">データ読み込みに失敗しました。ローカルサーバー（例: python -m http.server）経由で開いてください。\n${err}</pre>`;
+    });
+  </script>
+</body>
+</html>
