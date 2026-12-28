@@ -1,18 +1,28 @@
 [
   {
-    "name": "目星",
-    "base": 25,
-    "cat": "investigate"
+    "name": "言いくるめ",
+    "base": 5,
+    "cat": "social"
   },
   {
-    "name": "聞き耳",
-    "base": 25,
-    "cat": "investigate"
+    "name": "医学",
+    "base": 5,
+    "cat": "knowledge"
   },
   {
-    "name": "図書館",
-    "base": 25,
-    "cat": "investigate"
+    "name": "運転",
+    "base": 20,
+    "cat": "action"
+  },
+  {
+    "name": "応急手当",
+    "base": 30,
+    "cat": "knowledge"
+  },
+  {
+    "name": "オカルト",
+    "base": 5,
+    "cat": "knowledge"
   },
   {
     "name": "回避",
@@ -20,7 +30,233 @@
     "cat": "combat"
   },
   {
-    "name": "こぶし（パンチ）",
+    "name": "化学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "鍵開け",
+    "base": 1,
+    "cat": "investigate"
+  },
+  {
+    "name": "隠す",
+    "base": 15,
+    "cat": "action"
+  },
+  {
+    "name": "隠れる",
+    "base": 10,
+    "cat": "action"
+  },
+  {
+    "name": "聞き耳",
+    "base": 25,
+    "cat": "investigate"
+  },
+  {
+    "name": "機械修理",
+    "base": 20,
+    "cat": "action"
+  },
+  {
+    "name": "クトゥルフ神話",
+    "base": 0,
+    "cat": "mythos",
+    "locked": true
+  },
+  {
+    "name": "芸術",
+    "base": 5,
+    "cat": "social"
+  },
+  {
+    "name": "経理",
+    "base": 10,
+    "cat": "knowledge"
+  },
+  {
+    "name": "考古学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "コンピューター",
+    "base": 1,
+    "cat": "investigate"
+  },
+  {
+    "name": "忍び歩き",
+    "base": 10,
+    "cat": "action"
+  },
+  {
+    "name": "写真術",
+    "base": 10,
+    "cat": "investigate"
+  },
+  {
+    "name": "重機械操作",
+    "base": 1,
+    "cat": "action"
+  },
+  {
+    "name": "乗馬",
+    "base": 5,
+    "cat": "action"
+  },
+  {
+    "name": "信用",
+    "base": 15,
+    "cat": "social"
+  },
+  {
+    "name": "心理学",
+    "base": 5,
+    "cat": "social"
+  },
+  {
+    "name": "人類学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "水泳",
+    "base": 25,
+    "cat": "action"
+  },
+  {
+    "name": "製作",
+    "base": 5,
+    "cat": "action"
+  },
+  {
+    "name": "精神分析",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "生物学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "説得",
+    "base": 15,
+    "cat": "social"
+  },
+  {
+    "name": "操縦",
+    "base": 1,
+    "cat": "action"
+  },
+  {
+    "name": "地質学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "跳躍",
+    "base": 25,
+    "cat": "action"
+  },
+  {
+    "name": "追跡",
+    "base": 10,
+    "cat": "investigate"
+  },
+  {
+    "name": "電気修理",
+    "base": 10,
+    "cat": "action"
+  },
+  {
+    "name": "電子工学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "天文学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "投擲",
+    "base": 25,
+    "cat": "combat"
+  },
+  {
+    "name": "登攀",
+    "base": 40,
+    "cat": "action"
+  },
+  {
+    "name": "図書館",
+    "base": 25,
+    "cat": "investigate"
+  },
+  {
+    "name": "ナビゲート",
+    "base": 10,
+    "cat": "investigate"
+  },
+  {
+    "name": "値切り",
+    "base": 5,
+    "cat": "social"
+  },
+  {
+    "name": "博物学",
+    "base": 10,
+    "cat": "knowledge"
+  },
+  {
+    "name": "物理学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "変装",
+    "base": 1,
+    "cat": "action"
+  },
+  {
+    "name": "法律",
+    "base": 5,
+    "cat": "knowledge"
+  },
+  {
+    "name": "ほかの言語",
+    "base": 1,
+    "cat": "social"
+  },
+  {
+    "name": "母国語",
+    "base": "EDU*5",
+    "cat": "social"
+  },
+  {
+    "name": "目星",
+    "base": 25,
+    "cat": "investigate"
+  },
+  {
+    "name": "薬学",
+    "base": 1,
+    "cat": "knowledge"
+  },
+  {
+    "name": "歴史",
+    "base": 20,
+    "cat": "knowledge"
+  },
+  {
+    "name": "サバイバル",
+    "base": 10,
+    "cat": "action"
+  },
+  {
+    "name": "こぶし",
     "base": 50,
     "cat": "combat"
   },
@@ -40,13 +276,23 @@
     "cat": "combat"
   },
   {
-    "name": "投擲",
-    "base": 25,
+    "name": "マーシャルアーツ",
+    "base": 1,
     "cat": "combat"
   },
   {
-    "name": "マーシャルアーツ",
+    "name": "武道",
     "base": 1,
+    "cat": "combat"
+  },
+  {
+    "name": "日本刀",
+    "base": 15,
+    "cat": "combat"
+  },
+  {
+    "name": "杖",
+    "base": 25,
     "cat": "combat"
   },
   {
@@ -65,234 +311,13 @@
     "cat": "combat"
   },
   {
-    "name": "マシンガン",
-    "base": 15,
-    "cat": "combat"
-  },
-  {
     "name": "ライフル",
     "base": 25,
     "cat": "combat"
   },
   {
-    "name": "応急手当",
-    "base": 30,
-    "cat": "action"
-  },
-  {
-    "name": "鍵開け",
-    "base": 1,
-    "cat": "action"
-  },
-  {
-    "name": "隠す",
-    "base": 15,
-    "cat": "action"
-  },
-  {
-    "name": "隠れる",
-    "base": 10,
-    "cat": "action"
-  },
-  {
-    "name": "忍び歩き",
-    "base": 10,
-    "cat": "action"
-  },
-  {
-    "name": "写真術",
-    "base": 10,
-    "cat": "action"
-  },
-  {
-    "name": "精神分析",
-    "base": 1,
-    "cat": "action"
-  },
-  {
-    "name": "追跡",
-    "base": 10,
-    "cat": "action"
-  },
-  {
-    "name": "登攀",
-    "base": 40,
-    "cat": "action"
-  },
-  {
-    "name": "運転",
-    "base": 20,
-    "cat": "action"
-  },
-  {
-    "name": "機械修理",
-    "base": 20,
-    "cat": "action"
-  },
-  {
-    "name": "重機械操作",
-    "base": 1,
-    "cat": "action"
-  },
-  {
-    "name": "乗馬",
-    "base": 5,
-    "cat": "action"
-  },
-  {
-    "name": "水泳",
+    "name": "スタンガン",
     "base": 25,
-    "cat": "action"
-  },
-  {
-    "name": "製作",
-    "base": 5,
-    "cat": "action"
-  },
-  {
-    "name": "操縦",
-    "base": 1,
-    "cat": "action"
-  },
-  {
-    "name": "跳躍",
-    "base": 25,
-    "cat": "action"
-  },
-  {
-    "name": "電気修理",
-    "base": 10,
-    "cat": "action"
-  },
-  {
-    "name": "ナビゲート",
-    "base": 10,
-    "cat": "action"
-  },
-  {
-    "name": "変装",
-    "base": 1,
-    "cat": "action"
-  },
-  {
-    "name": "言いくるめ",
-    "base": 5,
-    "cat": "social"
-  },
-  {
-    "name": "信用",
-    "base": 15,
-    "cat": "social"
-  },
-  {
-    "name": "説得",
-    "base": 15,
-    "cat": "social"
-  },
-  {
-    "name": "値切り",
-    "base": 5,
-    "cat": "social"
-  },
-  {
-    "name": "母国語",
-    "base": "EDU*5",
-    "cat": "knowledge"
-  },
-  {
-    "name": "医学",
-    "base": 5,
-    "cat": "knowledge"
-  },
-  {
-    "name": "オカルト",
-    "base": 5,
-    "cat": "knowledge"
-  },
-  {
-    "name": "化学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "クトゥルフ神話",
-    "base": 0,
-    "cat": "mythos",
-    "locked": true
-  },
-  {
-    "name": "芸術",
-    "base": 5,
-    "cat": "knowledge"
-  },
-  {
-    "name": "経理",
-    "base": 10,
-    "cat": "knowledge"
-  },
-  {
-    "name": "考古学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "コンピューター",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "心理学",
-    "base": 5,
-    "cat": "knowledge"
-  },
-  {
-    "name": "人類学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "生物学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "地質学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "電子工学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "天文学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "博物学",
-    "base": 10,
-    "cat": "knowledge"
-  },
-  {
-    "name": "物理学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "法律",
-    "base": 5,
-    "cat": "knowledge"
-  },
-  {
-    "name": "薬学",
-    "base": 1,
-    "cat": "knowledge"
-  },
-  {
-    "name": "歴史",
-    "base": 20,
-    "cat": "knowledge"
+    "cat": "combat"
   }
 ]

@@ -137,6 +137,7 @@
       intAlloc: {},
       mythos: 0,
       recommendedSkills: [],
+      activeJobSkills: [],
       hairColor: "",
       eyeColor: ""
     };
@@ -213,7 +214,20 @@
 
       let remJob = jobPoints;
       let remInt = intPoints;
-      const jobSkillSet = new Set(job.skills);
+      // 必須技能＋選択枠（choices）から規定数だけランダムに選んで職業技能枠を確定
+      const activeJobSkillsSet = new Set(job.skills);
+      for (const choice of (job.choices || [])) {
+        const candidates = choice.pool === "any"
+          ? master.skills.filter(s => !s.locked && !activeJobSkillsSet.has(s.name)).map(s => s.name)
+          : choice.pool.filter(n => n !== "クトゥルフ神話" && !activeJobSkillsSet.has(n));
+        for (let i = candidates.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+        }
+        candidates.slice(0, choice.count || 1).forEach(n => activeJobSkillsSet.add(n));
+      }
+      const activeJobSkills = [...activeJobSkillsSet];
+      const jobSkillSet = activeJobSkillsSet;
       const recMin = Math.max(0, Math.min(99, Number(document.getElementById("recMinInput")?.value) || 30));
 
       // 手入力された推奨技能のみを取得（職業マスタの初期推奨は自動適用しない）
@@ -249,7 +263,7 @@
       }
 
       // 2) 残りの職業Pは「職業技能 かつ 推奨技能以外」のみへランダム配分
-      const jobPool = job.skills.filter(n => n !== "クトゥルフ神話" && !recSkillSet.has(n));
+      const jobPool = activeJobSkills.filter(n => n !== "クトゥルフ神話" && !recSkillSet.has(n));
       let guard = 0;
       while (remJob > 0 && jobPool.length > 0 && guard++ < 5000) {
         const name = pick(jobPool);
@@ -319,6 +333,7 @@
         intAlloc,
         mythos: 0,
         recommendedSkills: [...recSkills],
+        activeJobSkills,
         hairColor,
         eyeColor
       };
@@ -425,7 +440,8 @@
         const jVal = s.locked ? 0 : (state.jobAlloc[s.name] || 0);
         const iVal = s.locked ? 0 : (state.intAlloc[s.name] || 0);
         const total = s.locked ? 0 : base + jVal + iVal;
-        const isJob = job.skills.includes(s.name);
+        const activeList = (state.activeJobSkills && state.activeJobSkills.length) ? state.activeJobSkills : job.skills;
+        const isJob = activeList.includes(s.name);
         const recList = state.recommendedSkills || [];
         const isRec = !s.locked && recList.includes(s.name);
         const badges = [
