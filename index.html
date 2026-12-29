@@ -26,11 +26,13 @@
       <label class="muted">技能上限
         <input id="capInput" type="number" min="40" max="99" value="80" style="width:62px;" />
       </label>
+      <label class="muted" title="いあキャラの初期表示に合わせて「ほかの言語」を自動配分から除外します">
+        <input id="excludeOtherLang" type="checkbox" />
+        「ほかの言語」を除外
+      </label>
       <button id="generateBtn" class="primary">全自動生成</button>
     </div>
     <div class="toolbar">
-      <button id="saveBtn">保存</button>
-      <button id="loadBtn">読込</button>
       <button id="exportBtn">JSON書出</button>
       <button id="importBtn">JSON取込</button>
       <input id="importFile" type="file" accept="application/json" hidden />
@@ -108,9 +110,11 @@
 
       <div class="card">
         <div class="card-header">
-          <h2>ココフォリア駒 JSON 出力</h2>
-          <div style="display:flex;gap:6px;">
-            <button id="copyJsonBtn" class="success">駒JSONをコピー</button>
+          <h2>ココフォリア駒 / いあキャラ用データ出力</h2>
+          <div class="btn-group">
+            <button id="copyJsonBtn" class="success">駒JSON (全技能)</button>
+            <button id="copyJsonAllocatedBtn" class="success">駒JSON (振った技能のみ)</button>
+            <button id="copyIacharaBtn">いあキャラ入力用配列</button>
             <button id="copyCmdBtn">チャパレのみコピー</button>
           </div>
         </div>
@@ -185,6 +189,7 @@
       const genderFilter = document.getElementById("genderSelect").value;
       const style = document.getElementById("styleSelect").value;
       const cap = Math.max(30, Math.min(99, Number(document.getElementById("capInput").value) || 80));
+      const excludeOtherLang = Boolean(document.getElementById("excludeOtherLang")?.checked);
 
       const job = jobVal === "random" ? pick(master.jobs) : (master.jobs.find(j => j.id === jobVal) || master.jobs[0]);
       const genderKey = genderFilter === "random" ? pick(["female", "male", "neutral"]) : genderFilter;
@@ -214,12 +219,14 @@
 
       let remJob = jobPoints;
       let remInt = intPoints;
+
       // 必須技能＋選択枠（choices）から規定数だけランダムに選んで職業技能枠を確定
-      const activeJobSkillsSet = new Set(job.skills);
+      const isExcludedLang = name => excludeOtherLang && name === "ほかの言語";
+      const activeJobSkillsSet = new Set(job.skills.filter(n => !isExcludedLang(n)));
       for (const choice of (job.choices || [])) {
         const candidates = choice.pool === "any"
-          ? master.skills.filter(s => !s.locked && !activeJobSkillsSet.has(s.name)).map(s => s.name)
-          : choice.pool.filter(n => n !== "クトゥルフ神話" && !activeJobSkillsSet.has(n));
+          ? master.skills.filter(s => !s.locked && !isExcludedLang(s.name) && !activeJobSkillsSet.has(s.name)).map(s => s.name)
+          : choice.pool.filter(n => n !== "クトゥルフ神話" && !isExcludedLang(n) && !activeJobSkillsSet.has(n));
         for (let i = candidates.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
@@ -262,8 +269,8 @@
         }
       }
 
-      // 2) 残りの職業Pは「職業技能 かつ 推奨技能以外」のみへランダム配分
-      const jobPool = activeJobSkills.filter(n => n !== "クトゥルフ神話" && !recSkillSet.has(n));
+      // 2) 残りの職業Pは「職業技能 かつ 推奨技能以外 かつ 除外対象以外」のみへランダム配分
+      const jobPool = activeJobSkills.filter(n => n !== "クトゥルフ神話" && !recSkillSet.has(n) && !isExcludedLang(n));
       let guard = 0;
       while (remJob > 0 && jobPool.length > 0 && guard++ < 5000) {
         const name = pick(jobPool);
@@ -276,8 +283,8 @@
         remJob -= step;
       }
 
-      // 3) 残りの興味Pは「神話 かつ 推奨技能以外」のみへ傾向に応じてランダム配分
-      const eligible = master.skills.filter(s => !s.locked && !recSkillSet.has(s.name));
+      // 3) 残りの興味Pは「神話 かつ 推奨技能以外 かつ 除外対象以外」のみへ傾向に応じてランダム配分
+      const eligible = master.skills.filter(s => !s.locked && !recSkillSet.has(s.name) && !isExcludedLang(s.name));
       const preferred = eligible.filter(s => {
         if (style === "investigate") return s.cat === "investigate";
         if (style === "combat") return s.cat === "combat";
@@ -340,11 +347,11 @@
       renderAll();
     }
 
-    function buildCocoCharacter() {
+    function buildCocoCharacter(excludeDefault = false) {
       const { stats, jobAlloc, intAlloc } = state;
       const hpMax = Math.ceil((stats.CON + stats.SIZ) / 2);
       const mpMax = stats.POW;
-      const sanMax = stats.POW * 5; // 初期作成準拠: HP/MP/SAN ともに最大値＝初期値
+      const sanMax = stats.POW * 5;
       const db = calcDB(stats.STR, stats.SIZ);
 
       const lines = [
@@ -355,7 +362,10 @@
       ];
 
       for (const s of master.skills) {
-        const val = s.locked ? 0 : getSkillBase(s, stats) + (jobAlloc[s.name] || 0) + (intAlloc[s.name] || 0);
+        const jVal = s.locked ? 0 : (jobAlloc[s.name] || 0);
+        const iVal = s.locked ? 0 : (intAlloc[s.name] || 0);
+        if (excludeDefault && (s.locked || (jVal === 0 && iVal === 0))) continue;
+        const val = s.locked ? 0 : getSkillBase(s, stats) + jVal + iVal;
         lines.push(`CCB<=${val} 【${s.name}】`);
       }
 
@@ -384,6 +394,40 @@
           ],
           params: STAT_KEYS.map(label => ({ label, value: String(stats[label]) }))
         }
+      };
+    }
+
+    function buildIacharaPayload() {
+      const job = master.jobs.find(j => j.id === state.jobId) || master.jobs[0];
+      const skills = master.skills
+        .map(s => {
+          const base = getSkillBase(s, state.stats);
+          const jobPoint = s.locked ? 0 : (state.jobAlloc[s.name] || 0);
+          const interestPoint = s.locked ? 0 : (state.intAlloc[s.name] || 0);
+          return {
+            name: s.name,
+            base,
+            job: jobPoint,
+            interest: interestPoint,
+            total: s.locked ? 0 : base + jobPoint + interestPoint
+          };
+        })
+        .filter(s => s.job > 0 || s.interest > 0);
+
+      return {
+        profile: {
+          name: state.name,
+          kana: state.kana,
+          job: job.name,
+          age: state.age,
+          gender: state.gender,
+          hairColor: state.hairColor || "",
+          eyeColor: state.eyeColor || "",
+          memo: state.memo,
+          items: state.items
+        },
+        stats: { ...state.stats },
+        skills
       };
     }
 
@@ -435,12 +479,12 @@
         <span>興味P残: <span class="${remInt < 0 ? "over" : "ok"}">${remInt}</span> / ${intMax}</span>
       `;
 
+      const activeList = (state.activeJobSkills && state.activeJobSkills.length) ? state.activeJobSkills : job.skills;
       document.getElementById("skillBody").innerHTML = master.skills.map(s => {
         const base = getSkillBase(s, state.stats);
         const jVal = s.locked ? 0 : (state.jobAlloc[s.name] || 0);
         const iVal = s.locked ? 0 : (state.intAlloc[s.name] || 0);
         const total = s.locked ? 0 : base + jVal + iVal;
-        const activeList = (state.activeJobSkills && state.activeJobSkills.length) ? state.activeJobSkills : job.skills;
         const isJob = activeList.includes(s.name);
         const recList = state.recommendedSkills || [];
         const isRec = !s.locked && recList.includes(s.name);
@@ -480,7 +524,7 @@
       if (recInputEl && document.activeElement !== recInputEl) {
         recInputEl.value = recList.join(", ");
       }
-      document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter());
+      document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter(false));
     }
 
     async function init() {
@@ -529,7 +573,7 @@
       for (const [id, key] of [["nameInput", "name"], ["kanaInput", "kana"], ["genderInput", "gender"], ["memoInput", "memo"]]) {
         document.getElementById(id).addEventListener("input", e => {
           state[key] = e.target.value;
-          document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter());
+          document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter(false));
         });
       }
       document.getElementById("ageInput").addEventListener("input", e => { state.age = Number(e.target.value) || 20; });
@@ -540,25 +584,28 @@
       });
 
       document.getElementById("copyJsonBtn").addEventListener("click", async () => {
-        await navigator.clipboard.writeText(JSON.stringify(buildCocoCharacter()));
-        showToast("ココフォリア駒JSONをコピーしました");
+        const json = JSON.stringify(buildCocoCharacter(false));
+        document.getElementById("jsonPreview").textContent = json;
+        await navigator.clipboard.writeText(json);
+        showToast("ココフォリア駒JSON（全技能）をコピーしました");
+      });
+      document.getElementById("copyJsonAllocatedBtn").addEventListener("click", async () => {
+        const json = JSON.stringify(buildCocoCharacter(true));
+        document.getElementById("jsonPreview").textContent = json;
+        await navigator.clipboard.writeText(json);
+        showToast("ココフォリア駒JSON（振った技能のみ）をコピーしました");
+      });
+      document.getElementById("copyIacharaBtn").addEventListener("click", async () => {
+        const json = JSON.stringify(buildIacharaPayload(), null, 2);
+        document.getElementById("jsonPreview").textContent = json;
+        await navigator.clipboard.writeText(json);
+        showToast("いあキャラ入力用データをコピーしました");
       });
       document.getElementById("copyCmdBtn").addEventListener("click", async () => {
-        await navigator.clipboard.writeText(buildCocoCharacter().data.commands);
+        await navigator.clipboard.writeText(buildCocoCharacter(false).data.commands);
         showToast("チャットパレットをコピーしました");
       });
 
-      document.getElementById("saveBtn").addEventListener("click", () => {
-        localStorage.setItem("coc6_v2_state", JSON.stringify(state));
-        showToast("ブラウザに保存しました");
-      });
-      document.getElementById("loadBtn").addEventListener("click", () => {
-        const raw = localStorage.getItem("coc6_v2_state");
-        if (!raw) return showToast("保存データがありません");
-        state = JSON.parse(raw);
-        renderAll();
-        showToast("保存データを読み込みました");
-      });
       document.getElementById("exportBtn").addEventListener("click", () => {
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
         const a = document.createElement("a");
