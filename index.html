@@ -86,6 +86,14 @@
             <input id="recSkillsInput" type="text" placeholder="例: 目星, 聞き耳, 図書館" />
           </div>
         </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div class="btn-group" id="skillFilterGroup">
+            <button type="button" data-filter="all" class="primary">全技能</button>
+            <button type="button" data-filter="allocated">振った技能のみ</button>
+            <button type="button" data-filter="jobRec">職業・推奨のみ</button>
+          </div>
+          <span id="skillCountLabel" class="muted"></span>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -126,6 +134,7 @@
 
     let master = { names: null, jobs: [], skills: [], personality: null };
     let lastExcludeDefault = false;
+    let skillFilterMode = "all"; // "all" | "allocated" | "jobRec"
     let state = {
       jobId: "",
       name: "",
@@ -456,6 +465,56 @@
 })();`;
     }
 
+    function renderSkillTable(job) {
+      const activeList = (state.activeJobSkills && state.activeJobSkills.length) ? state.activeJobSkills : job.skills;
+      const recList = state.recommendedSkills || [];
+
+      const rows = master.skills.map(s => {
+        const base = getSkillBase(s, state.stats);
+        const jVal = s.locked ? 0 : (Number(state.jobAlloc[s.name]) || 0);
+        const iVal = s.locked ? 0 : (Number(state.intAlloc[s.name]) || 0);
+        const total = s.locked ? 0 : base + jVal + iVal;
+        const isJob = activeList.includes(s.name);
+        const isRec = !s.locked && recList.includes(s.name);
+        const isAllocated = !s.locked && (jVal + iVal > 0 && total > base);
+        return { s, base, jVal, iVal, total, isJob, isRec, isAllocated };
+      });
+
+      const filtered = rows.filter(r => {
+        if (skillFilterMode === "allocated") return r.isAllocated;
+        if (skillFilterMode === "jobRec") return r.isJob || r.isRec;
+        return true;
+      });
+
+      const tbody = document.getElementById("skillBody");
+      tbody.innerHTML = filtered.length
+        ? filtered.map(({ s, base, jVal, iVal, total, isJob, isRec }) => {
+            const badges = [
+              s.locked ? '<span class="badge locked">固定0</span>' : '',
+              isJob ? '<span class="badge">職業</span>' : '',
+              isRec ? '<span class="badge rec">推奨</span>' : ''
+            ].filter(Boolean).join(" ");
+            return `
+              <tr>
+                <td>${s.name}</td>
+                <td>${badges}</td>
+                <td>${base}</td>
+                <td><input type="number" min="0" max="99" value="${jVal}" ${s.locked ? "disabled" : ""} data-alloc="job" data-skill="${s.name}" /></td>
+                <td><input type="number" min="0" max="99" value="${iVal}" ${s.locked ? "disabled" : ""} data-alloc="int" data-skill="${s.name}" /></td>
+                <td><strong>${total}</strong></td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="6" class="muted" style="text-align:center;padding:12px;">該当する技能はありません</td></tr>`;
+
+      const labelEl = document.getElementById("skillCountLabel");
+      if (labelEl) labelEl.textContent = `表示: ${filtered.length} / ${rows.length}件`;
+
+      document.querySelectorAll("#skillFilterGroup button").forEach(btn => {
+        btn.classList.toggle("primary", btn.dataset.filter === skillFilterMode);
+      });
+    }
+
     function renderAll() {
       const job = master.jobs.find(j => j.id === state.jobId) || master.jobs[0];
       document.getElementById("jobSelect").value = job.id;
@@ -505,31 +564,7 @@
         <span>モード: <strong>${state.iacharaMode ? "いあキャラ互換(除外)" : "通常"}</strong></span>
       `;
 
-      const activeList = (state.activeJobSkills && state.activeJobSkills.length) ? state.activeJobSkills : job.skills;
-      document.getElementById("skillBody").innerHTML = master.skills.map(s => {
-        const base = getSkillBase(s, state.stats);
-        const jVal = s.locked ? 0 : (Number(state.jobAlloc[s.name]) || 0);
-        const iVal = s.locked ? 0 : (Number(state.intAlloc[s.name]) || 0);
-        const total = s.locked ? 0 : base + jVal + iVal;
-        const isJob = activeList.includes(s.name);
-        const recList = state.recommendedSkills || [];
-        const isRec = !s.locked && recList.includes(s.name);
-        const badges = [
-          s.locked ? '<span class="badge locked">固定0</span>' : '',
-          isJob ? '<span class="badge">職業</span>' : '',
-          isRec ? '<span class="badge rec">推奨</span>' : ''
-        ].filter(Boolean).join(" ");
-        return `
-          <tr>
-            <td>${s.name}</td>
-            <td>${badges}</td>
-            <td>${base}</td>
-            <td><input type="number" min="0" max="99" value="${jVal}" ${s.locked ? "disabled" : ""} data-alloc="job" data-skill="${s.name}" /></td>
-            <td><input type="number" min="0" max="99" value="${iVal}" ${s.locked ? "disabled" : ""} data-alloc="int" data-skill="${s.name}" /></td>
-            <td><strong>${total}</strong></td>
-          </tr>
-        `;
-      }).join("");
+      renderSkillTable(job);
 
       const recList = state.recommendedSkills || [];
       const recMin = Math.max(0, Math.min(99, Number(document.getElementById("recMinInput")?.value) || 30));
@@ -571,6 +606,14 @@
       document.getElementById("rerollAllBtn").addEventListener("click", () => {
         for (const k of STAT_KEYS) state.stats[k] = k === "EDU" ? rollDice(3, 6, 3) : rollDice(3, 6);
         renderAll();
+      });
+
+      document.getElementById("skillFilterGroup").addEventListener("click", e => {
+        const mode = e.target.dataset.filter;
+        if (!mode) return;
+        skillFilterMode = mode;
+        const job = master.jobs.find(j => j.id === state.jobId) || master.jobs[0];
+        renderSkillTable(job);
       });
 
       document.getElementById("statsGrid").addEventListener("input", e => {
