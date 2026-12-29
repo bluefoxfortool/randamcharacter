@@ -26,13 +26,8 @@
       <label class="muted">技能上限
         <input id="capInput" type="number" min="40" max="99" value="80" style="width:62px;" />
       </label>
-      <label class="muted" title="いあキャラの初期表示に合わせて「ほかの言語」を自動配分から除外します">
-        <input id="excludeOtherLang" type="checkbox" />
-        「ほかの言語」を除外
-      </label>
       <button id="generateBtn" class="primary">全自動生成</button>
-    </div>
-    <div class="toolbar">
+      <button id="generateIacharaBtn" class="warn" title="いあキャラにない/齟齬のある技能を除外して生成">いあキャラ用出力(除外生成)</button>
       <button id="exportBtn">JSON書出</button>
       <button id="importBtn">JSON取込</button>
       <input id="importFile" type="file" accept="application/json" hidden />
@@ -114,7 +109,7 @@
           <div class="btn-group">
             <button id="copyJsonBtn" class="success">駒JSON (全技能)</button>
             <button id="copyJsonAllocatedBtn" class="success">駒JSON (振った技能のみ)</button>
-            <button id="copyIacharaBtn">いあキャラ入力用配列</button>
+            <button id="copyIacharaJsBtn">いあキャラ用コンソールJSをコピー</button>
             <button id="copyCmdBtn">チャパレのみコピー</button>
           </div>
         </div>
@@ -127,6 +122,8 @@
 
   <script>
     const STAT_KEYS = ["STR", "CON", "POW", "DEX", "APP", "SIZ", "INT", "EDU"];
+    const IACHARA_EXCLUDED_SKILLS = new Set(["ほかの言語"]);
+
     let master = { names: null, jobs: [], skills: [], personality: null };
     let state = {
       jobId: "",
@@ -143,7 +140,8 @@
       recommendedSkills: [],
       activeJobSkills: [],
       hairColor: "",
-      eyeColor: ""
+      eyeColor: "",
+      iacharaMode: false
     };
 
     const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -184,12 +182,11 @@
       return 0;
     }
 
-    function generateAll() {
+    function generateAll(iacharaMode = false) {
       const jobVal = document.getElementById("jobSelect").value;
       const genderFilter = document.getElementById("genderSelect").value;
       const style = document.getElementById("styleSelect").value;
       const cap = Math.max(30, Math.min(99, Number(document.getElementById("capInput").value) || 80));
-      const excludeOtherLang = Boolean(document.getElementById("excludeOtherLang")?.checked);
 
       const job = jobVal === "random" ? pick(master.jobs) : (master.jobs.find(j => j.id === jobVal) || master.jobs[0]);
       const genderKey = genderFilter === "random" ? pick(["female", "male", "neutral"]) : genderFilter;
@@ -220,13 +217,12 @@
       let remJob = jobPoints;
       let remInt = intPoints;
 
-      // 必須技能＋選択枠（choices）から規定数だけランダムに選んで職業技能枠を確定
-      const isExcludedLang = name => excludeOtherLang && name === "ほかの言語";
-      const activeJobSkillsSet = new Set(job.skills.filter(n => !isExcludedLang(n)));
+      const isExcluded = name => iacharaMode && IACHARA_EXCLUDED_SKILLS.has(name);
+      const activeJobSkillsSet = new Set(job.skills.filter(n => !isExcluded(n)));
       for (const choice of (job.choices || [])) {
         const candidates = choice.pool === "any"
-          ? master.skills.filter(s => !s.locked && !isExcludedLang(s.name) && !activeJobSkillsSet.has(s.name)).map(s => s.name)
-          : choice.pool.filter(n => n !== "クトゥルフ神話" && !isExcludedLang(n) && !activeJobSkillsSet.has(n));
+          ? master.skills.filter(s => !s.locked && !isExcluded(s.name) && !activeJobSkillsSet.has(s.name)).map(s => s.name)
+          : choice.pool.filter(n => n !== "クトゥルフ神話" && !isExcluded(n) && !activeJobSkillsSet.has(n));
         for (let i = candidates.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
@@ -237,7 +233,6 @@
       const jobSkillSet = activeJobSkillsSet;
       const recMin = Math.max(0, Math.min(99, Number(document.getElementById("recMinInput")?.value) || 30));
 
-      // 手入力された推奨技能のみを取得（職業マスタの初期推奨は自動適用しない）
       const manualRecRaw = document.getElementById("recSkillsInput")?.value || "";
       const recSkills = manualRecRaw
         .split(/[,\n]/)
@@ -245,7 +240,6 @@
         .filter(n => n && n !== "クトゥルフ神話");
       const recSkillSet = new Set(recSkills);
 
-      // 1) 手入力の推奨技能だけを最低保証値まで確保（職業Pは職業技能のみ厳守）
       for (const name of recSkills) {
         const s = master.skills.find(x => x.name === name);
         if (!s || s.locked) continue;
@@ -253,7 +247,6 @@
         const target = Math.min(cap, recMin);
         const base = getSkillBase(s, stats);
         let current = base + jobAlloc[name] + intAlloc[name];
-
         while (current < target) {
           const step = Math.min(5, target - current);
           if (isJobSkill && remJob >= step) {
@@ -269,8 +262,7 @@
         }
       }
 
-      // 2) 残りの職業Pは「職業技能 かつ 推奨技能以外 かつ 除外対象以外」のみへランダム配分
-      const jobPool = activeJobSkills.filter(n => n !== "クトゥルフ神話" && !recSkillSet.has(n) && !isExcludedLang(n));
+      const jobPool = activeJobSkills.filter(n => n !== "クトゥルフ神話" && !recSkillSet.has(n) && !isExcluded(n));
       let guard = 0;
       while (remJob > 0 && jobPool.length > 0 && guard++ < 5000) {
         const name = pick(jobPool);
@@ -283,8 +275,7 @@
         remJob -= step;
       }
 
-      // 3) 残りの興味Pは「神話 かつ 推奨技能以外 かつ 除外対象以外」のみへ傾向に応じてランダム配分
-      const eligible = master.skills.filter(s => !s.locked && !recSkillSet.has(s.name) && !isExcludedLang(s.name));
+      const eligible = master.skills.filter(s => !s.locked && !recSkillSet.has(s.name) && !isExcluded(s.name));
       const preferred = eligible.filter(s => {
         if (style === "investigate") return s.cat === "investigate";
         if (style === "combat") return s.cat === "combat";
@@ -306,7 +297,6 @@
       const eyeColors = master.personality.eyeColors || hairColors;
       const hairColor = pick(hairColors);
 
-      // 基本は髪色と同色（80%）、別色は低確率（20%・さらにオッドアイはそのうち15%）
       const sameColorRate = 0.8;
       let eyeColor = hairColor;
       if (Math.random() >= sameColorRate) {
@@ -342,7 +332,8 @@
         recommendedSkills: [...recSkills],
         activeJobSkills,
         hairColor,
-        eyeColor
+        eyeColor,
+        iacharaMode
       };
       renderAll();
     }
@@ -400,6 +391,7 @@
     function buildIacharaPayload() {
       const job = master.jobs.find(j => j.id === state.jobId) || master.jobs[0];
       const skills = master.skills
+        .filter(s => !IACHARA_EXCLUDED_SKILLS.has(s.name))
         .map(s => {
           const base = getSkillBase(s, state.stats);
           const jobPoint = s.locked ? 0 : (state.jobAlloc[s.name] || 0);
@@ -429,6 +421,35 @@
         stats: { ...state.stats },
         skills
       };
+    }
+
+    function buildIacharaConsoleScript() {
+      const payloadJson = JSON.stringify(buildIacharaPayload());
+      return `(() => {
+  const data = ${payloadJson};
+  const setVal = (el, val) => {
+    if (!el) return false;
+    el.value = String(val);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  };
+  for (const [k, v] of Object.entries(data.stats || {})) {
+    const key = k.toLowerCase();
+    const el = document.querySelector(\`input[name*="\${key}" i], input[id*="\${key}" i]\`);
+    setVal(el, v);
+  }
+  for (const sk of (data.skills || [])) {
+    const rows = [...document.querySelectorAll("tr, .skill-row, .form-group, li")];
+    const row = rows.find(r => r.textContent && r.textContent.includes(sk.name));
+    if (!row) continue;
+    const nums = [...row.querySelectorAll('input[type="number"], input[type="text"]')];
+    if (nums.length) setVal(nums[nums.length - 1], sk.total);
+  }
+  const memoEl = document.querySelector("textarea");
+  if (memoEl && data.profile?.memo) setVal(memoEl, data.profile.memo);
+  console.log("いあキャラ反映試行完了:", data.profile?.name);
+})();`;
     }
 
     function renderAll() {
@@ -477,6 +498,7 @@
         <span>職業: <strong>${job.name}</strong> (${job.jobFormula})</span>
         <span>職業P残: <span class="${remJob < 0 ? "over" : "ok"}">${remJob}</span> / ${jobMax}</span>
         <span>興味P残: <span class="${remInt < 0 ? "over" : "ok"}">${remInt}</span> / ${intMax}</span>
+        <span>モード: <strong>${state.iacharaMode ? "いあキャラ互換(除外)" : "通常"}</strong></span>
       `;
 
       const activeList = (state.activeJobSkills && state.activeJobSkills.length) ? state.activeJobSkills : job.skills;
@@ -540,7 +562,8 @@
         `<option value="random">職業: ランダム</option>` +
         jobs.map(j => `<option value="${j.id}">${j.name}</option>`).join("");
 
-      document.getElementById("generateBtn").addEventListener("click", generateAll);
+      document.getElementById("generateBtn").addEventListener("click", () => generateAll(false));
+      document.getElementById("generateIacharaBtn").addEventListener("click", () => generateAll(true));
       document.getElementById("rerollAllBtn").addEventListener("click", () => {
         for (const k of STAT_KEYS) state.stats[k] = k === "EDU" ? rollDice(3, 6, 3) : rollDice(3, 6);
         renderAll();
@@ -595,11 +618,11 @@
         await navigator.clipboard.writeText(json);
         showToast("ココフォリア駒JSON（振った技能のみ）をコピーしました");
       });
-      document.getElementById("copyIacharaBtn").addEventListener("click", async () => {
-        const json = JSON.stringify(buildIacharaPayload(), null, 2);
-        document.getElementById("jsonPreview").textContent = json;
-        await navigator.clipboard.writeText(json);
-        showToast("いあキャラ入力用データをコピーしました");
+      document.getElementById("copyIacharaJsBtn").addEventListener("click", async () => {
+        const code = buildIacharaConsoleScript();
+        document.getElementById("jsonPreview").textContent = code;
+        await navigator.clipboard.writeText(code);
+        showToast("いあキャラ用コンソールJSをコピーしました");
       });
       document.getElementById("copyCmdBtn").addEventListener("click", async () => {
         await navigator.clipboard.writeText(buildCocoCharacter(false).data.commands);
@@ -623,7 +646,7 @@
         showToast("JSONを取り込みました");
       });
 
-      generateAll();
+      generateAll(false);
     }
 
     init().catch(err => {
