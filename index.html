@@ -27,10 +27,7 @@
         <input id="capInput" type="number" min="40" max="99" value="80" style="width:62px;" />
       </label>
       <button id="generateBtn" class="primary">全自動生成</button>
-      <button id="generateIacharaBtn" class="warn" title="いあキャラにない/齟齬のある技能を除外して生成">いあキャラ用出力(除外生成)</button>
-      <button id="exportBtn">JSON書出</button>
-      <button id="importBtn">JSON取込</button>
-      <input id="importFile" type="file" accept="application/json" hidden />
+      <button id="generateIacharaBtn" class="warn" title="いあキャラにない/齟齬のある技能を除外して生成">基本技能のみ生成</button>
     </div>
   </header>
 
@@ -117,7 +114,7 @@
           <div class="btn-group">
             <button id="copyJsonBtn" class="success">駒JSON (全技能)</button>
             <button id="copyJsonAllocatedBtn" class="success">駒JSON (振った技能のみ)</button>
-            <button id="copyIacharaJsBtn">いあキャラ用コンソールJSをコピー</button>
+            <button id="copyIacharaJsBtn">キャラシ用配列コピー</button>
             <button id="copyCmdBtn">チャパレのみコピー</button>
           </div>
         </div>
@@ -794,28 +791,11 @@
           document.execCommand("copy");
           document.body.removeChild(ta);
         }
-        showToast("いあキャラ用コンソールJSをコピーしました");
+        showToast("キャラシ用配列をコピーしました");
       });
       document.getElementById("copyCmdBtn").addEventListener("click", async () => {
         await navigator.clipboard.writeText(buildCocoCharacter(lastExcludeDefault).data.commands);
         showToast(lastExcludeDefault ? "チャパレ（振った技能のみ）をコピーしました" : "チャパレ（全技能）をコピーしました");
-      });
-
-      document.getElementById("exportBtn").addEventListener("click", () => {
-        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `${state.name || "character"}_coc6.json`;
-        a.click();
-      });
-      const importFile = document.getElementById("importFile");
-      document.getElementById("importBtn").addEventListener("click", () => importFile.click());
-      importFile.addEventListener("change", async e => {
-        const file = e.target.files[0];
-        if (!file) return;
-        state = JSON.parse(await file.text());
-        renderAll();
-        showToast("JSONを取り込みました");
       });
 
       generateAll(false);
