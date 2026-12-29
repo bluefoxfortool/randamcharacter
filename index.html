@@ -125,6 +125,7 @@
     const IACHARA_EXCLUDED_SKILLS = new Set(["ほかの言語"]);
 
     let master = { names: null, jobs: [], skills: [], personality: null };
+    let lastExcludeDefault = false;
     let state = {
       jobId: "",
       name: "",
@@ -353,11 +354,14 @@
       ];
 
       for (const s of master.skills) {
-        const jVal = s.locked ? 0 : (jobAlloc[s.name] || 0);
-        const iVal = s.locked ? 0 : (intAlloc[s.name] || 0);
-        if (excludeDefault && (s.locked || (jVal === 0 && iVal === 0))) continue;
-        const val = s.locked ? 0 : getSkillBase(s, stats) + jVal + iVal;
-        lines.push(`CCB<=${val} 【${s.name}】`);
+        if (excludeDefault && s.locked) continue;
+        const base = getSkillBase(s, stats);
+        const jVal = s.locked ? 0 : (Number(jobAlloc[s.name]) || 0);
+        const iVal = s.locked ? 0 : (Number(intAlloc[s.name]) || 0);
+        const total = s.locked ? 0 : base + jVal + iVal;
+
+        if (excludeDefault && (jVal + iVal <= 0 || total <= base)) continue;
+        lines.push(`CCB<=${total} 【${s.name}】`);
       }
 
       lines.push(
@@ -394,8 +398,8 @@
         .filter(s => !IACHARA_EXCLUDED_SKILLS.has(s.name))
         .map(s => {
           const base = getSkillBase(s, state.stats);
-          const jobPoint = s.locked ? 0 : (state.jobAlloc[s.name] || 0);
-          const interestPoint = s.locked ? 0 : (state.intAlloc[s.name] || 0);
+          const jobPoint = s.locked ? 0 : (Number(state.jobAlloc[s.name]) || 0);
+          const interestPoint = s.locked ? 0 : (Number(state.intAlloc[s.name]) || 0);
           return {
             name: s.name,
             base,
@@ -489,8 +493,8 @@
 
       const jobMax = evalFormula(job.jobFormula, state.stats);
       const intMax = state.stats.INT * 10;
-      const usedJob = Object.values(state.jobAlloc).reduce((a, b) => a + b, 0);
-      const usedInt = Object.values(state.intAlloc).reduce((a, b) => a + b, 0);
+      const usedJob = Object.values(state.jobAlloc).reduce((a, b) => a + (Number(b) || 0), 0);
+      const usedInt = Object.values(state.intAlloc).reduce((a, b) => a + (Number(b) || 0), 0);
       const remJob = jobMax - usedJob;
       const remInt = intMax - usedInt;
 
@@ -504,8 +508,8 @@
       const activeList = (state.activeJobSkills && state.activeJobSkills.length) ? state.activeJobSkills : job.skills;
       document.getElementById("skillBody").innerHTML = master.skills.map(s => {
         const base = getSkillBase(s, state.stats);
-        const jVal = s.locked ? 0 : (state.jobAlloc[s.name] || 0);
-        const iVal = s.locked ? 0 : (state.intAlloc[s.name] || 0);
+        const jVal = s.locked ? 0 : (Number(state.jobAlloc[s.name]) || 0);
+        const iVal = s.locked ? 0 : (Number(state.intAlloc[s.name]) || 0);
         const total = s.locked ? 0 : base + jVal + iVal;
         const isJob = activeList.includes(s.name);
         const recList = state.recommendedSkills || [];
@@ -537,7 +541,7 @@
               const s = master.skills.find(x => x.name === name);
               const val = (!s || s.locked)
                 ? 0
-                : getSkillBase(s, state.stats) + (state.jobAlloc[name] || 0) + (state.intAlloc[name] || 0);
+                : getSkillBase(s, state.stats) + (Number(state.jobAlloc[name]) || 0) + (Number(state.intAlloc[name]) || 0);
               const okClass = val >= recMin ? "ok" : "over";
               return `<span class="rec-chip">${name}: <span class="${okClass}">${val}</span></span>`;
             }).join("")
@@ -546,7 +550,7 @@
       if (recInputEl && document.activeElement !== recInputEl) {
         recInputEl.value = recList.join(", ");
       }
-      document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter(false));
+      document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter(lastExcludeDefault));
     }
 
     async function init() {
@@ -596,7 +600,7 @@
       for (const [id, key] of [["nameInput", "name"], ["kanaInput", "kana"], ["genderInput", "gender"], ["memoInput", "memo"]]) {
         document.getElementById(id).addEventListener("input", e => {
           state[key] = e.target.value;
-          document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter(false));
+          document.getElementById("jsonPreview").textContent = JSON.stringify(buildCocoCharacter(lastExcludeDefault));
         });
       }
       document.getElementById("ageInput").addEventListener("input", e => { state.age = Number(e.target.value) || 20; });
@@ -607,12 +611,14 @@
       });
 
       document.getElementById("copyJsonBtn").addEventListener("click", async () => {
+        lastExcludeDefault = false;
         const json = JSON.stringify(buildCocoCharacter(false));
         document.getElementById("jsonPreview").textContent = json;
         await navigator.clipboard.writeText(json);
         showToast("ココフォリア駒JSON（全技能）をコピーしました");
       });
       document.getElementById("copyJsonAllocatedBtn").addEventListener("click", async () => {
+        lastExcludeDefault = true;
         const json = JSON.stringify(buildCocoCharacter(true));
         document.getElementById("jsonPreview").textContent = json;
         await navigator.clipboard.writeText(json);
@@ -625,8 +631,8 @@
         showToast("いあキャラ用コンソールJSをコピーしました");
       });
       document.getElementById("copyCmdBtn").addEventListener("click", async () => {
-        await navigator.clipboard.writeText(buildCocoCharacter(false).data.commands);
-        showToast("チャットパレットをコピーしました");
+        await navigator.clipboard.writeText(buildCocoCharacter(lastExcludeDefault).data.commands);
+        showToast(lastExcludeDefault ? "チャパレ（振った技能のみ）をコピーしました" : "チャパレ（全技能）をコピーしました");
       });
 
       document.getElementById("exportBtn").addEventListener("click", () => {
