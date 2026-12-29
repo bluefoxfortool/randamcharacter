@@ -443,10 +443,20 @@
       return `(() => {
   const data = ${payloadJson};
 
+  const norm = (s) => (s || "").replace(/\\s+/g, "").trim();
+  const baseName = (s) => norm(s).replace(/[（(].*?[)）]$/g, "");
+
   const setInput = (el, val) => {
     if (!el || el.disabled || el.readOnly) return false;
-    const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
-    desc.set.call(el, String(val));
+    const proto = el.tagName === "TEXTAREA"
+      ? window.HTMLTextAreaElement.prototype
+      : window.HTMLInputElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, "value");
+    if (desc && desc.set) {
+      desc.set.call(el, String(val));
+    } else {
+      el.value = String(val);
+    }
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
@@ -464,14 +474,38 @@
     return true;
   };
 
-  // 1) プロフィール
-  const texts = [...document.querySelectorAll('input[type="text"]')];
-  if (data.profile) {
-    if (data.profile.kana   !== undefined) setInput(texts[0], data.profile.kana);
-    if (data.profile.name   !== undefined) setInput(texts[1], data.profile.name);
-    if (data.profile.job    !== undefined) setInput(texts[3], data.profile.job);
-    if (data.profile.age    !== undefined) setInput(texts[4], data.profile.age);
-    if (data.profile.gender !== undefined) setInput(texts[5], data.profile.gender);
+  // ラベル要素から同じ枠のinputを探す
+  const findInputByLabel = (labels) => {
+    const wanted = new Set(labels.map(norm));
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const t = norm(node.nodeValue);
+      if (!wanted.has(t)) continue;
+      const row = node.parentElement?.parentElement;
+      const input = row?.querySelector('input:not([type="checkbox"]):not([type="radio"]), textarea');
+      if (input && !input.disabled && !input.readOnly) return input;
+    }
+    return null;
+  };
+
+  // 1) プロフィール（一旦誤爆しやすい欄をクリアせず、ラベル一致で直接投入）
+  const profileFields = [
+    [["ふりがな"], data.profile?.kana],
+    [["名前", "氏名"], data.profile?.name],
+    [["職業"], data.profile?.job],
+    [["年齢"], data.profile?.age],
+    [["性別"], data.profile?.gender],
+    [["髪色"], data.profile?.hairColor],
+    [["瞳色", "目の色"], data.profile?.eyeColor],
+  ];
+  const profHit = [];
+  const profMiss = [];
+  for (const [labels, val] of profileFields) {
+    if (val === undefined || val === null || val === "") continue;
+    const el = findInputByLabel(labels);
+    if (el && setInput(el, val)) profHit.push(labels[0]);
+    else profMiss.push(labels[0]);
   }
 
   // 2) 能力値（増加分 0..7 は触らず select のみ反映）
@@ -488,9 +522,6 @@
   });
 
   // 3) 全5カテゴリ技能ブロック（列優先: col 1 = 職業P, col 2 = 興味P）
-  const norm = (s) => (s || "").replace(/\\s+/g, "").trim();
-  const baseName = (s) => norm(s).replace(/[（(].*?[)）]$/g, "");
-
   const findBlockByAnchor = (anchor, rowCount) => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node, found = null;
@@ -505,31 +536,11 @@
   };
 
   const blocks = [
-    {
-      name: "戦闘",
-      anchor: "回避",
-      rows: ["回避","キック","組み付き","こぶし（パンチ）","頭突き","投擲","マーシャルアーツ","拳銃","サブマシンガン","ショットガン","マシンガン","ライフル"]
-    },
-    {
-      name: "探索",
-      anchor: "目星",
-      rows: ["応急手当","鍵開け","隠す","隠れる","聞き耳","忍び歩き","写真術","精神分析","追跡","登攀","図書館","目星"]
-    },
-    {
-      name: "行動",
-      anchor: "機械修理",
-      rows: ["運転","機械修理","重機械操作","乗馬","水泳","製作","操縦","跳躍","電気修理","ナビゲート","変装"]
-    },
-    {
-      name: "交渉",
-      anchor: "言いくるめ",
-      rows: ["言いくるめ","信用","説得","値切り","母国語"]
-    },
-    {
-      name: "知識",
-      anchor: "クトゥルフ神話",
-      rows: ["医学","オカルト","化学","クトゥルフ神話","芸術","経理","考古学","コンピューター","心理学","人類学","生物学","地質学","電子工学","天文学","博物学","物理学","法律","薬学","歴史"]
-    }
+    { name: "戦闘", anchor: "回避", rows: ["回避","キック","組み付き","こぶし（パンチ）","頭突き","投擲","マーシャルアーツ","拳銃","サブマシンガン","ショットガン","マシンガン","ライフル"] },
+    { name: "探索", anchor: "目星", rows: ["応急手当","鍵開け","隠す","隠れる","聞き耳","忍び歩き","写真術","精神分析","追跡","登攀","図書館","目星"] },
+    { name: "行動", anchor: "機械修理", rows: ["運転","機械修理","重機械操作","乗馬","水泳","製作","操縦","跳躍","電気修理","ナビゲート","変装"] },
+    { name: "交渉", anchor: "言いくるめ", rows: ["言いくるめ","信用","説得","値切り","母国語"] },
+    { name: "知識", anchor: "クトゥルフ神話", rows: ["医学","オカルト","化学","クトゥルフ神話","芸術","経理","考古学","コンピューター","心理学","人類学","生物学","地質学","電子工学","天文学","博物学","物理学","法律","薬学","歴史"] }
   ];
 
   const exactMap = new Map();
@@ -539,9 +550,8 @@
     baseMap.set(baseName(sk.name), sk);
   }
 
-  const hit = [];
-  const miss = [];
-
+  const skillHit = [];
+  const skillMiss = [];
   for (const b of blocks) {
     const blockEl = findBlockByAnchor(b.anchor, b.rows.length);
     const nums = [...(blockEl?.querySelectorAll('input[type="number"]') || [])];
@@ -550,21 +560,22 @@
       console.warn(\`ブロック未検出: \${b.name} (検出数: \${nums.length})\`);
       continue;
     }
-
     b.rows.forEach((rowName, r) => {
       const sk = exactMap.get(norm(rowName)) || baseMap.get(baseName(rowName));
       if (!sk) return;
       const okJob = sk.job !== undefined && setInput(nums[1 * N + r], sk.job);
       const okInt = sk.interest !== undefined && setInput(nums[2 * N + r], sk.interest);
-      if (okJob || okInt) hit.push(sk.name);
-      else miss.push(sk.name);
+      if (okJob || okInt) skillHit.push(sk.name);
+      else skillMiss.push(sk.name);
     });
   }
 
   const memoEl = document.querySelector("textarea");
   if (memoEl && data.profile?.memo) setInput(memoEl, data.profile.memo);
 
-  console.log("いあキャラ反映完了:", { name: data.profile?.name, stats: statHit, skills: hit.length, miss });
+  console.log("プロフィール成功:", profHit, "未検出:", profMiss);
+  console.log("能力値成功:", statHit);
+  console.log("技能成功:", skillHit.length, skillHit, "未反映:", skillMiss);
 })();`;
     }
 
