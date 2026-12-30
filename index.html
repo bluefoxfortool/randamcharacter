@@ -474,7 +474,7 @@
     return true;
   };
 
-  // ラベル要素から親をさかのぼって同じ枠のinput/textareaを探す
+  // ラベル要素から直近の同じ枠の input / textarea を探す（年齢などの type="number" も許容）
   const findInputByLabel = (labels) => {
     const wanted = new Set(labels.map(norm));
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -482,10 +482,26 @@
     while ((node = walker.nextNode())) {
       const t = norm(node.nodeValue);
       if (!wanted.has(t)) continue;
-      let cur = node.parentElement;
-      for (let d = 0; d < 4 && cur; d++, cur = cur.parentElement) {
-        const input = cur.querySelector('input:not([type="checkbox"]):not([type="radio"]), textarea');
-        if (input && !input.disabled && !input.readOnly) return input;
+      const labelEl = node.parentElement;
+      if (!labelEl) continue;
+      // 1) ラベル要素の次の兄弟要素が直接 input/textarea か、その中に input が1つだけある場合
+      const next = labelEl.nextElementSibling;
+      if (next) {
+        if ((next.tagName === "INPUT" || next.tagName === "TEXTAREA") && !next.disabled && !next.readOnly) {
+          return next;
+        }
+        const inside = [...next.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea')].filter(
+          el => !el.disabled && !el.readOnly
+        );
+        if (inside.length === 1) return inside[0];
+      }
+      // 2) 直近の親（最大2階層）で、input/textarea が1つだけの枠
+      let cur = labelEl.parentElement;
+      for (let d = 0; d < 2 && cur; d++, cur = cur.parentElement) {
+        const inside = [...cur.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea')].filter(
+          el => !el.disabled && !el.readOnly
+        );
+        if (inside.length === 1) return inside[0];
       }
     }
     return null;
@@ -575,31 +591,19 @@
   const memoEl = document.querySelector("textarea");
   if (memoEl && data.profile?.memo) setInput(memoEl, data.profile.memo);
 
-  // 4) SAN値（自動計算が発火しない場合に備えて明示的に投入）
+  // 4) 正気度（画像下部の「正気度 [現在値] /99」欄に限定して投入。能力値表の「増加分(STR)」への誤爆を防止）
   const sanVal = data.san ?? ((data.stats?.POW ?? 0) * 5);
   const sanHit = [];
   if (sanVal > 0) {
-    const sanEl = findInputByLabel(["SAN", "SAN値", "正気度", "現在SAN", "現在SAN値"]);
-    if (sanEl && setInput(sanEl, sanVal)) {
-      sanHit.push("SAN");
-    } else {
-      // 表レイアウトで「SAN」ラベルと同じ列のnumber入力（現在値）をフォールバック探索
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        const t = norm(node.nodeValue);
-        if (t === "SAN" || t === "SAN値" || t === "現在SAN") {
-          let cur = node.parentElement;
-          for (let d = 0; d < 4 && cur; d++, cur = cur.parentElement) {
-            const num = cur.querySelector('input[type="number"]');
-            if (num && !num.disabled && !num.readOnly && setInput(num, sanVal)) {
-              sanHit.push(t);
-              break;
-            }
-          }
-          if (sanHit.length) break;
-        }
-      }
+    const allNumInputs = [...document.querySelectorAll('input[type="number"]')].filter(el => !el.disabled && !el.readOnly);
+    const sanBottomInput = allNumInputs.find(el => {
+      const nextText = (el.parentElement?.textContent || "").replace(/\s+/g, "");
+      if (!nextText.includes("/99")) return false;
+      const rowText = (el.closest("div,tr,section,form")?.textContent || "").replace(/\s+/g, "");
+      return rowText.includes("正気度") || rowText.includes("SAN");
+    });
+    if (sanBottomInput && setInput(sanBottomInput, sanVal)) {
+      sanHit.push("正気度(/99)");
     }
   }
 
