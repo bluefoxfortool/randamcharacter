@@ -591,19 +591,38 @@
   const memoEl = document.querySelector("textarea");
   if (memoEl && data.profile?.memo) setInput(memoEl, data.profile.memo);
 
-  // 4) 正気度（画像下部の「正気度 [現在値] /99」欄に限定して投入。能力値表の「増加分(STR)」への誤爆を防止）
+  // 4) 正気度（テストで確認済みの「正気度 [現在値] /99」欄＝表示中inputの末尾付近numberに投入）
   const sanVal = data.san ?? ((data.stats?.POW ?? 0) * 5);
   const sanHit = [];
   if (sanVal > 0) {
-    const allNumInputs = [...document.querySelectorAll('input[type="number"]')].filter(el => !el.disabled && !el.readOnly);
-    const sanBottomInput = allNumInputs.find(el => {
-      const nextText = (el.parentElement?.textContent || "").replace(/\s+/g, "");
-      if (!nextText.includes("/99")) return false;
-      const rowText = (el.closest("div,tr,section,form")?.textContent || "").replace(/\s+/g, "");
-      return rowText.includes("正気度") || rowText.includes("SAN");
-    });
-    if (sanBottomInput && setInput(sanBottomInput, sanVal)) {
-      sanHit.push("正気度(/99)");
+    const visibleInputs = [...document.querySelectorAll("input")].filter(el => el.offsetParent !== null);
+    let sanEl = null;
+
+    // 1) ダメージボーナス(DB)の text input の2つ手前にある number input（63 -> 62:不定, 61:/99相当, 60:現在SAN）
+    const dbIdx = visibleInputs.findIndex(el => el.type === "text" && /^[+-]?\d+D\d+$/i.test((el.value || "").trim()));
+    if (dbIdx >= 3 && visibleInputs[dbIdx - 3]?.type === "number") {
+      sanEl = visibleInputs[dbIdx - 3];
+    }
+    // 2) フォールバック: 配列インデックス60（検証済みレイアウト）
+    if (!sanEl && visibleInputs[60]?.type === "number") {
+      sanEl = visibleInputs[60];
+    }
+    // 3) 最後のフォールバック: 親階層に /99 と 正気度/SAN を含む number input
+    if (!sanEl) {
+      sanEl = visibleInputs.find(el => {
+        if (el.type !== "number") return false;
+        let cur = el.parentElement;
+        for (let d = 0; d < 5 && cur; d++, cur = cur.parentElement) {
+          const txt = (cur.textContent || "").replace(/\s+/g, "");
+          if (txt.includes("/99") && (txt.includes("正気度") || txt.includes("SAN"))) return true;
+        }
+        return false;
+      });
+    }
+
+    if (sanEl && !sanEl.disabled && !sanEl.readOnly && setInput(sanEl, sanVal)) {
+      sanEl.dispatchEvent(new Event("blur", { bubbles: true }));
+      sanHit.push("正気度(SAN)");
     }
   }
 
