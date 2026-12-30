@@ -471,7 +471,7 @@
     return true;
   };
 
-  // ラベル要素から同じ枠のinputを探す
+  // ラベル要素から親をさかのぼって同じ枠のinput/textareaを探す
   const findInputByLabel = (labels) => {
     const wanted = new Set(labels.map(norm));
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -479,29 +479,30 @@
     while ((node = walker.nextNode())) {
       const t = norm(node.nodeValue);
       if (!wanted.has(t)) continue;
-      const row = node.parentElement?.parentElement;
-      const input = row?.querySelector('input:not([type="checkbox"]):not([type="radio"]), textarea');
-      if (input && !input.disabled && !input.readOnly) return input;
+      let cur = node.parentElement;
+      for (let d = 0; d < 4 && cur; d++, cur = cur.parentElement) {
+        const input = cur.querySelector('input:not([type="checkbox"]):not([type="radio"]), textarea');
+        if (input && !input.disabled && !input.readOnly) return input;
+      }
     }
     return null;
   };
 
-  // 1) プロフィール（ラベル基準＋フォールバックでふりがな等をブレなく反映）
+  // 1) プロフィール（一旦誤爆しやすい欄をクリアせず、ラベル一致で直接投入）
   const profileFields = [
-    [["ふりがな", "フリガナ", "かな", "よみ"], data.profile?.kana, 0],
-    [["名前", "氏名"], data.profile?.name, 1],
-    [["職業"], data.profile?.job, 3],
-    [["年齢"], data.profile?.age, null],
-    [["性別"], data.profile?.gender, null],
-    [["髪色"], data.profile?.hairColor, null],
-    [["瞳色", "目の色"], data.profile?.eyeColor, null],
+    [["ふりがな"], data.profile?.kana],
+    [["名前", "氏名"], data.profile?.name],
+    [["職業"], data.profile?.job],
+    [["年齢"], data.profile?.age],
+    [["性別"], data.profile?.gender],
+    [["髪の色", "髪色"], data.profile?.hairColor],
+    [["瞳の色", "瞳色", "目の色"], data.profile?.eyeColor],
   ];
-  const allTextInputs = [...document.querySelectorAll('input[type="text"]')];
   const profHit = [];
   const profMiss = [];
-  for (const [labels, val, fallbackIdx] of profileFields) {
+  for (const [labels, val] of profileFields) {
     if (val === undefined || val === null || val === "") continue;
-    const el = findInputByLabel(labels) || (fallbackIdx !== null ? allTextInputs[fallbackIdx] : null);
+    const el = findInputByLabel(labels);
     if (el && setInput(el, val)) profHit.push(labels[0]);
     else profMiss.push(labels[0]);
   }
@@ -518,19 +519,6 @@
       statHit.push(k);
     }
   });
-
-  // 2.5) 現在SAN値（ラベル基準で取得し、見つからない場合は /99 表記の直前にある数値入力をフォールバック）
-  const sanVal = (data.stats?.POW ?? 0) * 5;
-  let sanEl = findInputByLabel(["現在SAN値", "現在SAN", "SAN値", "SAN", "正気度"]);
-  if (!sanEl) {
-    const slash99 = [...document.querySelectorAll('input[type="text"]')].find(el => (el.value || "").trim() === "/99");
-    if (slash99) {
-      const box = slash99.parentElement?.parentElement || slash99.parentElement;
-      const candidate = [...(box?.querySelectorAll('input[type="number"]') || [])].find(el => !el.disabled && !el.readOnly);
-      if (candidate) sanEl = candidate;
-    }
-  }
-  const sanOk = sanEl ? setInput(sanEl, sanVal) : false;
 
   // 3) 全5カテゴリ技能ブロック（列優先: col 1 = 職業P, col 2 = 興味P）
   const findBlockByAnchor = (anchor, rowCount) => {
@@ -585,7 +573,7 @@
   if (memoEl && data.profile?.memo) setInput(memoEl, data.profile.memo);
 
   console.log("プロフィール成功:", profHit, "未検出:", profMiss);
-  console.log("能力値成功:", statHit, "現在SAN:", sanOk ? sanVal : "未検出");
+  console.log("能力値成功:", statHit);
   console.log("技能成功:", skillHit.length, skillHit, "未反映:", skillMiss);
 })();`;
     }
