@@ -429,6 +429,9 @@
           items: state.items
         },
         stats: { ...state.stats },
+        san: state.stats.POW * 5,
+        hp: Math.ceil((state.stats.CON + state.stats.SIZ) / 2),
+        mp: state.stats.POW,
         skills
       };
     }
@@ -572,8 +575,37 @@
   const memoEl = document.querySelector("textarea");
   if (memoEl && data.profile?.memo) setInput(memoEl, data.profile.memo);
 
+  // 4) SAN値（自動計算が発火しない場合に備えて明示的に投入）
+  const sanVal = data.san ?? ((data.stats?.POW ?? 0) * 5);
+  const sanHit = [];
+  if (sanVal > 0) {
+    const sanEl = findInputByLabel(["SAN", "SAN値", "正気度", "現在SAN", "現在SAN値"]);
+    if (sanEl && setInput(sanEl, sanVal)) {
+      sanHit.push("SAN");
+    } else {
+      // 表レイアウトで「SAN」ラベルと同じ列のnumber入力（現在値）をフォールバック探索
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const t = norm(node.nodeValue);
+        if (t === "SAN" || t === "SAN値" || t === "現在SAN") {
+          let cur = node.parentElement;
+          for (let d = 0; d < 4 && cur; d++, cur = cur.parentElement) {
+            const num = cur.querySelector('input[type="number"]');
+            if (num && !num.disabled && !num.readOnly && setInput(num, sanVal)) {
+              sanHit.push(t);
+              break;
+            }
+          }
+          if (sanHit.length) break;
+        }
+      }
+    }
+  }
+
   console.log("プロフィール成功:", profHit, "未検出:", profMiss);
   console.log("能力値成功:", statHit);
+  console.log("SAN成功:", sanHit, "値:", sanVal);
   console.log("技能成功:", skillHit.length, skillHit, "未反映:", skillMiss);
 })();`;
     }
